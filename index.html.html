@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Garis &amp; Ukuran Tanah</title>
+<meta name="claude:search" content="Alat untuk menggambar garis batas tanah di atas foto dan menambahkan ukuran tiap sisi. Unggah foto, ketuk empat sudut, ketik ukuran, lalu simpan gambar untuk iklan jual tanah atau kavling.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef1ec;--card:#fff;--ink:#17261d;--line:#c5cec6;--act:#1e6b45;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111a15;--card:#1a261f;--ink:#e8efe9;--line:#34463b;--act:#6fd39c;--on:#0d1a12;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#111a15;--card:#1a261f;--ink:#e8efe9;--line:#34463b;--act:#6fd39c;--on:#0d1a12;color-scheme:dark}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px}
+h1{font-size:1.4rem;margin:0 0 4px}
+p{margin:4px 0 12px}
+canvas{width:100%;display:none;touch-action:none;border-radius:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+label{font-size:.9rem;display:block}
+.full{grid-column:1/-1}
+input,button,.pick{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+input[type=color]{height:44px;padding:4px}
+button,.pick{cursor:pointer;text-align:center}
+.pick,#save{background:var(--act);color:var(--on);border-color:var(--act);font-weight:600}
+.pick input{position:absolute;opacity:0;width:1px}
+.pick:focus-within{outline:3px solid var(--ink)}
+#out{max-width:100%}
+</style>
+</head>
+<body>
+<main>
+<h1>Garis &amp; Ukuran Tanah</h1>
+<p id="msg">Pilih foto tanah Anda untuk mulai.</p>
+<label class="pick">Pilih foto<input type="file" id="file" accept="image/*"></label>
+<p></p>
+<canvas id="cv"></canvas>
+<div class="grid">
+<button id="undo">Hapus titik terakhir</button><button id="reset">Ulangi garis</button>
+<label>Lebar depan (m)<input id="d" inputmode="decimal" placeholder="10"></label>
+<label>Lebar belakang (m)<input id="b" inputmode="decimal" placeholder="10"></label>
+<label>Panjang kanan (m)<input id="ka" inputmode="decimal" placeholder="15"></label>
+<label>Panjang kiri (m)<input id="ki" inputmode="decimal" placeholder="15"></label>
+<label class="full">Judul iklan (opsional)<input id="judul" placeholder="DIJUAL TANAH"></label>
+<label class="full">Keterangan (opsional)<input id="ket" placeholder="Luas 150 m² | SHM | Hubungi 08xx"></label>
+<label>Warna garis<input type="color" id="warna" value="#ffe100"></label>
+<label>Tebal garis<input type="range" id="tebal" min="2" max="14" value="6"></label>
+</div>
+<button id="save">Simpan gambar</button>
+<p id="note"></p>
+<img id="out" alt="Hasil gambar" hidden>
+</main>
+<script>
+const $=id=>document.getElementById(id),cv=$('cv'),c=cv.getContext('2d');
+let img=null,P=[],drag=-1,dl=null;
+const names=['depan kiri','depan kanan','belakang kanan','belakang kiri'];
+window.claude?.use?.('downloads').then(x=>dl=x);
+function hint(){
+ if(!img)return;
+ $('msg').textContent=P.length<4?`Ketuk sudut ${names[P.length]} (${P.length+1} dari 4).`:'Selesai. Geser titik untuk merapikan, lalu isi ukuran.';
+}
+function tag(text,x,y,size,bg,fg){
+ c.font=`700 ${size}px system-ui,sans-serif`;
+ const max=cv.width*.94,w=Math.min(c.measureText(text).width+size,max),h=size*1.6;
+ x=Math.max(w/2,Math.min(cv.width-w/2,x));y=Math.max(h/2,Math.min(cv.height-h/2,y));
+ c.fillStyle=bg;c.fillRect(x-w/2,y-h/2,w,h);
+ c.fillStyle=fg;c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y,w-size*.6);
+}
+function draw(handles=true){
+ if(!img)return;
+ const W=cv.width,s=W/1000,col=$('warna').value;
+ c.drawImage(img,0,0,W,cv.height);
+ if(P.length){
+  c.beginPath();P.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));
+  if(P.length==4){c.closePath();c.globalAlpha=.18;c.fillStyle=col;c.fill();c.globalAlpha=1}
+  c.lineJoin='round';c.lineCap='round';
+  c.strokeStyle='rgba(0,0,0,.55)';c.lineWidth=($('tebal').value*1+3)*s;c.stroke();
+  c.strokeStyle=col;c.lineWidth=$('tebal').value*s;c.stroke();
+ }
+ ['d','ka','b','ki'].forEach((id,i)=>{
+  const a=P[i],z=P[(i+1)%4],v=$(id).value.trim();
+  if(a&&z&&v&&(i<3||P.length==4))tag(/m$/i.test(v)?v:v+' m',(a.x+z.x)/2,(a.y+z.y)/2,30*s,'#fff','#111');
+ });
+ const j=$('judul').value.trim(),k=$('ket').value.trim();
+ if(j)tag(j,W/2,0,48*s,'#b3261e','#fff');
+ if(k)tag(k,W/2,cv.height,30*s,'#111','#fff');
+ if(handles)P.forEach(p=>{c.beginPath();c.arc(p.x,p.y,11*s,0,7);c.fillStyle='#fff';c.fill();c.lineWidth=4*s;c.strokeStyle='#111';c.stroke()});
+}
+$('file').onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ const i=new Image(),u=URL.createObjectURL(f);
+ i.onload=()=>{
+  const r=Math.min(1,2000/Math.max(i.width,i.height));
+  cv.width=Math.round(i.width*r);cv.height=Math.round(i.height*r);
+  img=i;P=[];cv.style.display='block';$('out').hidden=true;hint();draw();
+ };
+ i.onerror=()=>$('msg').textContent='Foto tidak bisa dibuka. Coba format JPG atau PNG.';
+ i.src=u;
+};
+function pos(e){const r=cv.getBoundingClientRect(),k=cv.width/r.width;return{x:(e.clientX-r.left)*k,y:(e.clientY-r.top)*k,k}}
+cv.onpointerdown=e=>{
+ const p=pos(e);
+ drag=P.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<24*p.k);
+ if(drag<0&&P.length<4){P.push({x:p.x,y:p.y});drag=P.length-1}
+ cv.setPointerCapture(e.pointerId);hint();draw();
+};
+cv.onpointermove=e=>{if(drag>=0){const p=pos(e);P[drag]={x:p.x,y:p.y};draw()}};
+cv.onpointerup=cv.onpointercancel=()=>drag=-1;
+$('undo').onclick=()=>{P.pop();hint();draw()};
+$('reset').onclick=()=>{P=[];hint();draw()};
+document.querySelectorAll('.grid input').forEach(i=>i.oninput=()=>draw());
+$('save').onclick=()=>{
+ if(!img){$('note').textContent='Pilih foto dulu.';return}
+ draw(false);
+ const url=cv.toDataURL('image/jpeg',.92);
+ cv.toBlob(async blob=>{
+  draw();
+  $('out').src=url;$('out').hidden=false;
+  $('note').textContent='Jika unduhan tidak muncul, tekan lama gambar di bawah lalu simpan.';
+  if(dl)try{await dl.save({filename:'iklan-tanah.jpg',data:blob})}catch(e){}
+ },'image/jpeg',.92);
+};
+</script>
+</body>
+</html>
